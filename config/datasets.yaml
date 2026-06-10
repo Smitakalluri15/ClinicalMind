@@ -1,0 +1,55 @@
+datasets:
+  - name: "mimic_iv"
+    source_url: "https://physionet.org/content/mimiciv/2.2/"
+    local_path: "data/mimic-iv"
+    n_rows: null
+    n_features: null
+    target_column: null
+    task_type: "binary"
+    positive_class_ratio: null
+    requires_credentials: true
+    description: "MIMIC-IV (PhysioNet) dataset (~40 GB) containing clinical ICU data split into chartevents, labevents, patients, admissions, and diagnoses_icd tables for predicting mortality and sepsis."
+
+  - name: "uci_heart_disease"
+    source_url: "https://archive.ics.uci.edu/ml/datasets/Heart+Disease"
+    local_path: "data/uci_heart_disease"
+    n_rows: 303
+    n_features: 14
+    target_column: "target"
+    task_type: "binary"
+    positive_class_ratio: 0.54
+    requires_credentials: false
+    description: "UCI Heart Disease dataset containing 303 rows and 14 features for binary cardiac risk classification."
+
+  - name: "pima_indians_diabetes"
+    source_url: "https://www.kaggle.com/datasets/uciml/pima-indians-diabetes-database"
+    local_path: "data/pima_indians_diabetes"
+    n_rows: 768
+    n_features: 8
+    target_column: "Outcome"
+    task_type: "binary"
+    positive_class_ratio: 0.35
+    requires_credentials: false
+    description: "PIMA Indians Diabetes dataset containing 768 rows and 8 features for predicting binary diabetes onset."
+
+  - name: "framingham_heart_study"
+    source_url: "https://www.kaggle.com/datasets/amanajmera1/framingham-heart-study-dataset"
+    local_path: "data/framingham_heart_study"
+    n_rows: 4238
+    n_features: 15
+    target_column: "TenYearCHD"
+    task_type: "binary"
+    positive_class_ratio: 0.15
+    requires_credentials: false
+    description: "Framingham Heart Study dataset containing ~4000 rows for predicting 10-year coronary heart disease (CHD) risk."
+
+  - name: "kaggle_symptom_disease"
+    source_url: "https://www.kaggle.com/datasets/itachi9604/disease-symptom-description-dataset"
+    local_path: "data/kaggle_symptom_disease"
+    n_rows: 4920
+    n_features: 17
+    target_column: "Disease"
+    task_type: "multiclass"
+    positive_class_ratio: null
+    requires_credentials: false
+    description: "Kaggle Symptom-Disease classification dataset containing ~5000 rows for mapping symptoms to 41 distinct diseases."
