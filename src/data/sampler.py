@@ -453,6 +453,13 @@ def run_all_splits(data_dir: str, output_dir: str, strategy: str = "smote") -> N
         pipeline.build()
         X_trans, y_trans = pipeline.fit_transform_and_report(X, y, name, output_dir)
 
+        # Save fitted pipeline
+        pipeline_dir = Path(output_dir) / "pipelines"
+        pipeline_dir.mkdir(parents=True, exist_ok=True)
+        pipeline_path = pipeline_dir / f"{name}_pipeline.joblib"
+        pipeline.save(str(pipeline_path))
+        logger.info(f"Fitted pipeline saved to {pipeline_path}")
+
         # Keep original y_train for distribution comparison plotting
         # Stratified splits with test and validation
         X_train_val, X_test, y_train_val, y_test = train_test_split(
@@ -504,3 +511,30 @@ def run_all_splits(data_dir: str, output_dir: str, strategy: str = "smote") -> N
     print("=" * 80)
     print(df_summary.to_string(index=False))
     print("=" * 80 + "\n")
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="ClinicalMind split generation pipeline.")
+    parser.add_argument(
+        "--run_all",
+        action="store_true",
+        help="If set, runs preprocessing and splits generation for all datasets."
+    )
+    parser.add_argument(
+        "--data_dir",
+        default="data",
+        help="Directory containing raw datasets."
+    )
+    parser.add_argument(
+        "--output_dir",
+        default="data/processed",
+        help="Target folder to export preprocessed splits and pipelines."
+    )
+    args = parser.parse_args()
+    
+    if args.run_all:
+        raw_data_dir = os.path.join(args.data_dir, "raw")
+        if not os.path.exists(raw_data_dir) and os.path.exists(args.data_dir):
+            raw_data_dir = args.data_dir
+        run_all_splits(raw_data_dir, args.output_dir)

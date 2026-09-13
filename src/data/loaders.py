@@ -32,6 +32,15 @@ class DatasetLoader:
         class_counts = y.value_counts().to_dict()
         class_distribution = {str(k): int(v) for k, v in class_counts.items()}
 
+        # Calculate imbalance ratio (minority class / majority class)
+        if len(class_counts) >= 2:
+            imbalance_ratio = float(min(class_counts.values()) / max(class_counts.values()))
+        else:
+            imbalance_ratio = 1.0
+
+        # Calculate missing percentages for features (scaled by 100)
+        missing_percentages = (X.isnull().mean() * 100).to_dict()
+
         # Combine X and y to compute overall missing value counts
         target_name = y.name if y.name else "target"
         df_combined = X.copy()
@@ -46,6 +55,8 @@ class DatasetLoader:
             "n_features": n_features,
             "n_classes": n_classes,
             "class_distribution": class_distribution,
+            "imbalance_ratio": imbalance_ratio,
+            "missing_percentages": missing_percentages,
             "missing_value_counts": missing_value_counts
         }
 

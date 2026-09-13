@@ -1,0 +1,11 @@
+{
+  "logistic_regression": {
+    "C": 100.0,
+    "penalty": "l2",
+    "solver": "saga"
+  },
+  "naive_bayes": {
+    "var_smoothing": 1.0
+  },
+  "gradient_boosting": {}
+}

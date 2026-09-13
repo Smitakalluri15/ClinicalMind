@@ -143,9 +143,7 @@ Thumbs.db
 .idea/
 
 # ClinicalMind Data (Avoid committing raw patient/clinical datasets like MIMIC-IV)
-data/raw/
-data/processed/
-data/splits/
+/data/
 *.csv
 *.parquet
 *.h5
@@ -153,9 +151,17 @@ data/splits/
 *.joblib
 *.pt
 *.bin
+*.npy
 
 # MLflow runs & models artifacts
 mlruns/
 mlflow/
 outputs/
-models/
+/models/
+mlflow.db
+*.db
+
+# Node / Frontend
+node_modules/
+dist/
+.vite/
