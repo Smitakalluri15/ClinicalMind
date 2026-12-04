@@ -157,11 +157,20 @@ class ClinicalInferenceService:
 
     def _load_best_classical(self, dataset_name: str) -> Tuple[ClinicalBaseModel, str]:
         best_path = self.models_dir / f"{dataset_name}_best_classical.joblib"
-        if not best_path.exists():
+        if best_path.exists():
+            model = joblib.load(best_path)
+            model_key = CLASS_WRAPPER_TO_KEY.get(type(model).__name__, "best_classical")
+            return model, model_key
+
+        # Fallback: determine best model from results CSV and fit from training data
+        metrics_rows = self._read_dataset_metrics(dataset_name)
+        if not metrics_rows:
             raise FileNotFoundError(f"Saved model not found: {best_path}")
-        model = joblib.load(best_path)
-        model_key = CLASS_WRAPPER_TO_KEY.get(type(model).__name__, "best_classical")
-        return model, model_key
+        best_key = max(metrics_rows, key=lambda r: r.get("auc", 0.0))["model"]
+        X_train, y_train = self._load_training_data_for_fit(dataset_name)
+        model = get_model(best_key, dataset_name)
+        model.fit(X_train, y_train)
+        return model, best_key
 
     def _load_training_data_for_fit(self, dataset_name: str) -> Tuple[pd.DataFrame, pd.Series]:
         meta_path = self.splits_dir / f"{dataset_name}_splits_metadata.json"
@@ -345,6 +354,8 @@ class ClinicalInferenceService:
 
             metrics_rows = self._read_dataset_metrics(ds)
             best_metrics = max(metrics_rows, key=lambda r: r.get("auc", 0.0)) if metrics_rows else None
+            if best_key is None and best_metrics is not None:
+                best_key = best_metrics["model"]
 
             overview.append({
                 "name": ds,
