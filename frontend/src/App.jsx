@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { API_BASE_URL } from "./constants";
 import PredictionPanel from "./components/PredictionPanel";
 import MetricsPanel from "./components/MetricsPanel";
@@ -10,6 +10,14 @@ const TABS = [
   { id: "datasets", label: "Datasets & Pipelines" },
 ];
 
+function getSystemScheme() {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function getEffectiveScheme(stored) {
+  return stored === "light" || stored === "dark" ? stored : getSystemScheme();
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState("predict");
   const [apiOnline, setApiOnline] = useState(null);
@@ -17,6 +25,54 @@ export default function App() {
   const [modelsInfo, setModelsInfo] = useState(null);
   const [metrics, setMetrics] = useState(null);
   const [loadError, setLoadError] = useState("");
+  const [storedScheme, setStoredScheme] = useState(() => {
+    try {
+      return localStorage.getItem("color-scheme");
+    } catch {
+      return null;
+    }
+  });
+  const [effectiveScheme, setEffectiveScheme] = useState(() => getEffectiveScheme(storedScheme));
+
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.content = storedScheme === "light" || storedScheme === "dark" ? storedScheme : "light dark";
+    }
+    setEffectiveScheme(getEffectiveScheme(storedScheme));
+  }, [storedScheme]);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemChange = () => setEffectiveScheme(getEffectiveScheme(storedScheme));
+    const onStorage = (e) => {
+      if (e.key === "color-scheme") {
+        setStoredScheme(e.newValue);
+      }
+    };
+    mq.addEventListener("change", onSystemChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      mq.removeEventListener("change", onSystemChange);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [storedScheme]);
+
+  const toggleColorScheme = () => {
+    const target = effectiveScheme === "dark" ? "light" : "dark";
+    const system = getSystemScheme();
+    try {
+      if (target === system) {
+        localStorage.removeItem("color-scheme");
+        setStoredScheme(null);
+      } else {
+        localStorage.setItem("color-scheme", target);
+        setStoredScheme(target);
+      }
+    } catch {
+      setStoredScheme(target === system ? null : target);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -57,6 +113,16 @@ export default function App() {
     };
   }, []);
 
+  const kpiStats = useMemo(() => {
+    const totalSamples = datasets.reduce((acc, d) => acc + (d.n_rows || 0), 0);
+    const aucs = datasets
+      .map((d) => d.best_metrics?.auc)
+      .filter((v) => typeof v === "number");
+    const peakAuc = aucs.length ? Math.max(...aucs) : null;
+    const modelCount = Math.max(0, (modelsInfo?.available_models?.length || 1) - 1);
+    return { totalSamples, peakAuc, modelCount };
+  }, [datasets, modelsInfo]);
+
   const handleTabKeyDown = (e, idx) => {
     if (e.key === "ArrowRight") {
       const next = TABS[(idx + 1) % TABS.length];
@@ -71,59 +137,124 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            CM
+      <header className="site-header">
+        <div className="header-inner">
+          <div className="brand">
+            <div className="brand-mark" aria-hidden="true">
+              CM
+            </div>
+            <div>
+              <h1 className="brand-title">ClinicalMind</h1>
+              <p className="brand-subtitle">
+                Multi-Disease Clinical Risk Prediction &amp; Benchmarking
+              </p>
+            </div>
           </div>
-          <div>
-            <h1>ClinicalMind</h1>
-            <p>Multi-Disease Clinical Risk Prediction &amp; Benchmarking</p>
+
+          <div className="header-meta">
+            <div
+              className={`status-pill ${
+                apiOnline === true ? "ok" : apiOnline === false ? "err" : ""
+              }`}
+              aria-live="polite"
+            >
+              <span className="status-dot" aria-hidden="true" />
+              <span>
+                {apiOnline === true
+                  ? "FastAPI Inference Online"
+                  : apiOnline === false
+                    ? "Backend Offline"
+                    : "Connecting..."}
+              </span>
+            </div>
+
+            <a
+              className="ext-link"
+              href="http://localhost:8000/docs"
+              target="_blank"
+              rel="noreferrer"
+            >
+              API Docs
+            </a>
+            <a
+              className="ext-link"
+              href="http://localhost:5001/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              MLflow UI
+            </a>
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={toggleColorScheme}
+              aria-label={
+                effectiveScheme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+              }
+            >
+              <span aria-hidden="true">{effectiveScheme === "dark" ? "☀" : "☾"}</span>
+              <span>{effectiveScheme === "dark" ? "Light" : "Dark"}</span>
+            </button>
           </div>
         </div>
 
-        <div className="status-pill" aria-live="polite">
-          <span
-            className={`status-dot ${
-              apiOnline === true ? "online" : apiOnline === false ? "offline" : ""
-            }`}
-            aria-hidden="true"
-          />
-          <span>
-            {apiOnline === true
-              ? "FastAPI Inference Online"
-              : apiOnline === false
-                ? "Backend Offline"
-                : "Connecting to API..."}
-          </span>
-        </div>
+        <nav aria-label="Workspace views">
+          <div className="tablist-bar" role="tablist" aria-label="ClinicalMind workspace">
+            {TABS.map((tab, idx) => (
+              <button
+                key={tab.id}
+                id={`tab-${tab.id}`}
+                type="button"
+                role="tab"
+                className="tab-btn"
+                aria-selected={activeTab === tab.id}
+                tabIndex={activeTab === tab.id ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </nav>
       </header>
 
-      <div className="tablist" role="tablist" aria-label="ClinicalMind workspace">
-        {TABS.map((tab, idx) => (
-          <button
-            key={tab.id}
-            id={`tab-${tab.id}`}
-            type="button"
-            role="tab"
-            className="tab-btn"
-            aria-selected={activeTab === tab.id}
-            tabIndex={activeTab === tab.id ? 0 : -1}
-            onClick={() => setActiveTab(tab.id)}
-            onKeyDown={(e) => handleTabKeyDown(e, idx)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <main className="main-container">
+        {datasets.length > 0 && (
+          <section className="kpi-strip" aria-label="System overview">
+            <div className="kpi-card">
+              <span className="kpi-label">Active Cohorts</span>
+              <span className="kpi-value">{datasets.length}</span>
+              <span className="kpi-sub">
+                {kpiStats.totalSamples.toLocaleString()} total clinical records
+              </span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Registered Classifiers</span>
+              <span className="kpi-value">{kpiStats.modelCount}</span>
+              <span className="kpi-sub">Classical, Boosting &amp; Tuned Pipelines</span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Peak Test ROC-AUC</span>
+              <span className="kpi-value">
+                {kpiStats.peakAuc !== null ? kpiStats.peakAuc.toFixed(3) : "—"}
+              </span>
+              <span className="kpi-sub">Evaluated on held-out test splits</span>
+            </div>
+            <div className="kpi-card">
+              <span className="kpi-label">Missing Data Handling</span>
+              <span className="kpi-value">KNN + Median</span>
+              <span className="kpi-sub">Live clinical-aware imputation</span>
+            </div>
+          </section>
+        )}
 
-      {loadError && (
-        <div className="error-box" role="alert">
-          {loadError}
-        </div>
-      )}
+        {loadError && (
+          <div className="error-box" role="alert">
+            {loadError}
+          </div>
+        )}
 
-      <main>
         <div
           role="tabpanel"
           aria-labelledby="tab-predict"
@@ -150,6 +281,10 @@ export default function App() {
           {datasets.length > 0 && <DatasetsPanel datasets={datasets} />}
         </div>
       </main>
+
+      <footer className="site-footer">
+        ClinicalMind · Clinical Risk Prediction &amp; Benchmarking Platform · For research and decision-support prototyping only
+      </footer>
     </div>
   );
 }

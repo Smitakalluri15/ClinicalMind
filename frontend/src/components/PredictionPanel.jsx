@@ -1,6 +1,44 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { API_BASE_URL, DATASET_LABELS, SAMPLE_PRESETS } from "../constants";
 
+function RiskGauge({ value, tone }) {
+  const pct = Math.max(0, Math.min(100, (value || 0) * 100));
+  const r = 32;
+  const circumference = 2 * Math.PI * r;
+  const offset = circumference - (pct / 100) * circumference;
+  const strokeColor =
+    tone === "high" ? "#e11d48" : tone === "low" ? "#10b981" : "#0284c7";
+
+  return (
+    <div className="gauge-wrap" aria-hidden="true">
+      <svg width="78" height="78" viewBox="0 0 78 78">
+        <circle
+          cx="39"
+          cy="39"
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.15"
+          strokeWidth="7"
+        />
+        <circle
+          cx="39"
+          cy="39"
+          r={r}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="7"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          transform="rotate(-90 39 39)"
+        />
+      </svg>
+      <span className="gauge-text">{pct.toFixed(0)}%</span>
+    </div>
+  );
+}
+
 export default function PredictionPanel({ datasets, modelsInfo }) {
   const [selectedDataset, setSelectedDataset] = useState("uci_heart_disease");
   const [selectedModel, setSelectedModel] = useState("best_classical");
@@ -10,13 +48,13 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [history, setHistory] = useState([]);
 
   const currentDataset = useMemo(
     () => datasets.find((d) => d.name === selectedDataset) || null,
     [datasets, selectedDataset]
   );
 
-  // Initialize defaults when switching datasets
   useEffect(() => {
     setResult(null);
     setError("");
@@ -111,6 +149,14 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
         throw new Error(payload.detail || `Prediction request failed (${resp.status})`);
       }
       setResult(payload);
+      setHistory((prev) => [
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+          payload,
+        },
+        ...prev.slice(0, 5),
+      ]);
     } catch (err) {
       setError(err.message || "Unable to complete prediction.");
     } finally {
@@ -128,41 +174,53 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
         ? "high"
         : result.prediction === "Low Risk"
           ? "low"
-          : "info";
+          : "multi";
+
+  const gaugeScore =
+    result && result.probabilities && result.prediction in result.probabilities
+      ? result.probabilities[result.prediction]
+      : result?.confidence || 0;
 
   return (
-    <div className="panel-grid">
+    <div className="workspace-grid">
       <section className="card" aria-labelledby="predict-form-heading">
         <h2 id="predict-form-heading" className="card-title">
           Patient Clinical Assessment
         </h2>
-        <p className="card-subtitle">
-          Select a cohort and model, enter clinical measurements (blank numeric fields are imputed automatically), and run live inference.
+        <p className="card-desc">
+          Choose a clinical cohort and model. Blank numeric inputs are imputed automatically using the cohort's fitted KNN/Median pipeline.
         </p>
+
+        <div className="cohort-switcher" role="group" aria-label="Select clinical cohort">
+          {datasets.map((ds) => {
+            const active = ds.name === selectedDataset;
+            return (
+              <button
+                key={ds.name}
+                type="button"
+                className="cohort-pill"
+                aria-pressed={active}
+                onClick={() => setSelectedDataset(ds.name)}
+              >
+                <span className="cohort-pill-title">
+                  {DATASET_LABELS[ds.name] || ds.name}
+                </span>
+                <span className="cohort-pill-meta">
+                  {ds.task_type === "multiclass" ? "41 classes" : "Binary risk"} ·{" "}
+                  {ds.best_metrics?.auc ? `AUC ${ds.best_metrics.auc.toFixed(3)}` : `${ds.n_features} features`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
         <form onSubmit={handleSubmit} aria-labelledby="predict-form-heading">
           <div className="controls-row">
             <div className="field">
-              <label htmlFor="dataset-select">Clinical Cohort / Dataset</label>
-              <select
-                id="dataset-select"
-                name="dataset_name"
-                value={selectedDataset}
-                onChange={(e) => setSelectedDataset(e.target.value)}
-              >
-                {datasets.map((ds) => (
-                  <option key={ds.name} value={ds.name}>
-                    {DATASET_LABELS[ds.name] || ds.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="field">
               <label htmlFor="model-select">
-                Inference Model{" "}
+                <span>Inference Model</span>
                 {bestForDataset && (
-                  <span className="field-unit">(Best saved: {bestForDataset})</span>
+                  <span className="field-unit">Recommended: {bestForDataset}</span>
                 )}
               </label>
               <select
@@ -183,62 +241,57 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
           </div>
 
           <div className="preset-bar" aria-label="Sample patient presets">
+            <span className="preset-label">Quick Presets:</span>
             {Object.entries(SAMPLE_PRESETS[selectedDataset] || {}).map(([key, preset]) => (
               <button
                 key={key}
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-sm"
                 onClick={() => applyPreset(key)}
               >
                 {preset.label}
               </button>
             ))}
-            <button type="button" className="btn btn-secondary" onClick={clearInputs}>
-              Clear Fields
+            <button type="button" className="btn btn-sm" onClick={clearInputs}>
+              Clear All
             </button>
           </div>
 
           {selectedDataset === "kaggle_symptom_disease" ? (
-            <fieldset className="clinical-group symptom-picker">
+            <fieldset className="fieldset-group">
               <legend>
                 Reported Symptoms ({selectedSymptoms.length} selected)
               </legend>
-              <div className="field">
-                <label htmlFor="symptom-search">Filter symptoms</label>
-                <input
-                  id="symptom-search"
-                  type="search"
-                  name="symptom_search"
-                  value={symptomSearch}
-                  onChange={(e) => setSymptomSearch(e.target.value)}
-                  placeholder="Type a symptom (e.g. fever, rash, cough, headache)"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                />
-              </div>
+              <search>
+                <div className="field">
+                  <label htmlFor="symptom-search">Filter 131 clinical symptoms</label>
+                  <input
+                    id="symptom-search"
+                    type="search"
+                    name="symptom_search"
+                    value={symptomSearch}
+                    onChange={(e) => setSymptomSearch(e.target.value)}
+                    placeholder="Search e.g. fever, itching, headache, cough..."
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                </div>
+              </search>
 
               {selectedSymptoms.length > 0 && (
-                <div className="selected-chips" aria-label="Selected symptoms">
+                <div className="chips-row" aria-label="Selected symptoms">
                   {selectedSymptoms.map((s) => (
-                    <span key={s} className="chip">
-                      {s.replace(/_/g, " ")}
-                      <button
-                        type="button"
-                        onClick={() => toggleSymptom(s)}
-                        aria-label={`Remove ${s.replace(/_/g, " ")}`}
-                        style={{
-                          background: "transparent",
-                          border: "none",
-                          color: "inherit",
-                          cursor: "pointer",
-                          fontWeight: 700,
-                          padding: 0,
-                        }}
-                      >
-                        ×
-                      </button>
-                    </span>
+                    <button
+                      key={s}
+                      type="button"
+                      className="chip"
+                      onClick={() => toggleSymptom(s)}
+                      aria-label={`Remove ${s.replace(/_/g, " ")}`}
+                    >
+                      <span>{s.replace(/_/g, " ")}</span>
+                      <span aria-hidden="true">×</span>
+                    </button>
                   ))}
                 </div>
               )}
@@ -259,14 +312,14 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
               </div>
             </fieldset>
           ) : (
-            <fieldset className="clinical-group">
-              <legend>Clinical Measurements & Risk Factors</legend>
-              <div className="fields-grid">
+            <fieldset className="fieldset-group">
+              <legend>Clinical Measurements &amp; Risk Factors</legend>
+              <div className="form-grid">
                 {(currentDataset?.fields || []).map((field) => (
                   <div className="field" key={field.name}>
                     <label htmlFor={`input-${field.name}`}>
-                      {field.label}{" "}
-                      {field.unit && <span className="field-unit">({field.unit})</span>}
+                      <span>{field.label}</span>
+                      {field.unit && <span className="field-unit">{field.unit}</span>}
                     </label>
                     {field.type === "select" ? (
                       <select
@@ -295,6 +348,7 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
                         step={field.step ?? "any"}
                         min={field.min}
                         max={field.max}
+                        placeholder="Auto-impute"
                         value={formValues[field.name] ?? ""}
                         onChange={(e) =>
                           setFormValues((prev) => ({
@@ -317,67 +371,72 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
           )}
 
           <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? "Running Inference..." : "Run Clinical Prediction"}
+            {loading ? "Running Clinical Pipeline..." : "Run Clinical Prediction"}
           </button>
         </form>
       </section>
 
-      <aside className="card" aria-labelledby="prediction-output-heading">
+      <aside className="card sticky-aside" aria-labelledby="prediction-output-heading">
         <h2 id="prediction-output-heading" className="card-title">
           Inference Output
         </h2>
-        <p className="card-subtitle">
-          Real-time classification probabilities and feature attributions from the saved preprocessing pipeline & model.
+        <p className="card-desc">
+          Live risk stratification, calibrated class probabilities, and key model drivers.
         </p>
 
         <div role="status" aria-live="polite">
           {!result ? (
             <div className="result-banner info">
-              <div className="result-label">Ready</div>
-              <div className="result-value">Awaiting Input</div>
-              <div className="result-meta">
-                Click "Run Clinical Prediction" to evaluate this patient profile against the trained ClinicalMind pipeline.
+              <div>
+                <div className="result-kicker">Ready for Assessment</div>
+                <div className="result-verdict">Awaiting Input</div>
+                <div className="result-meta">
+                  Pick a preset or enter patient measurements, then submit to run live inference.
+                </div>
               </div>
             </div>
           ) : (
             <>
               <div className={`result-banner ${bannerVariant}`}>
-                <div className="result-label">
-                  {result.prediction === "High Risk"
-                    ? "Alert: Elevated Risk"
-                    : result.prediction === "Low Risk"
-                      ? "Assessment: Low Risk"
-                      : "Top Predicted Condition"}
+                <div>
+                  <div className="result-kicker">
+                    {result.prediction === "High Risk"
+                      ? "Alert · Elevated Clinical Risk"
+                      : result.prediction === "Low Risk"
+                        ? "Assessment · Low Risk Profile"
+                        : "Top Predicted Diagnosis"}
+                  </div>
+                  <div className="result-verdict">{result.prediction}</div>
+                  <div className="result-meta">
+                    Model: <strong>{result.model_used}</strong> · Cohort:{" "}
+                    <strong>{DATASET_LABELS[result.dataset_name] || result.dataset_name}</strong>
+                  </div>
                 </div>
-                <div className="result-value">{result.prediction}</div>
-                <div className="result-meta">
-                  Model executed: <strong>{result.model_used}</strong> · Confidence:{" "}
-                  <strong>{((result.confidence || 0) * 100).toFixed(1)}%</strong>
-                </div>
+                <RiskGauge value={gaugeScore} tone={bannerVariant} />
               </div>
 
               {result.probabilities && (
-                <div style={{ marginBlockEnd: "1.25rem" }}>
-                  <h3 style={{ fontSize: "0.95rem", margin: "0 0 0.65rem" }}>
-                    {selectedDataset === "kaggle_symptom_disease"
+                <div>
+                  <h3 className="section-subheading">
+                    {result.dataset_name === "kaggle_symptom_disease"
                       ? "Top-5 Differential Probabilities"
                       : "Class Probability Distribution"}
                   </h3>
-                  <div className="bar-list">
+                  <div className="prob-list">
                     {Object.entries(result.probabilities).map(([label, prob]) => {
                       const pct = Math.max(0, Math.min(100, prob * 100));
                       const tone =
                         label === "High Risk" ? "high" : label === "Low Risk" ? "low" : "";
                       return (
                         <div key={label}>
-                          <div className="bar-row-header">
+                          <div className="prob-header">
                             <span>{label}</span>
                             <span>{pct.toFixed(1)}%</span>
                           </div>
-                          <div className="bar-track">
+                          <div className="prob-track">
                             <div
-                              className={`bar-fill ${tone}`}
-                              style={{ inlineSize: `${pct}%` }}
+                              className={`prob-fill ${tone}`}
+                              style={{ width: `${pct}%` }}
                             />
                           </div>
                         </div>
@@ -389,12 +448,12 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
 
               {result.top_features && result.top_features.length > 0 && (
                 <div>
-                  <h3 style={{ fontSize: "0.95rem", margin: "0 0 0.65rem" }}>
-                    {selectedDataset === "kaggle_symptom_disease"
+                  <h3 className="section-subheading">
+                    {result.dataset_name === "kaggle_symptom_disease"
                       ? "Active Input Symptoms"
                       : "Top Model Feature Importances"}
                   </h3>
-                  <div className="bar-list">
+                  <div className="prob-list" style={{ marginBlockEnd: 0 }}>
                     {(() => {
                       const maxImp = Math.max(
                         ...result.top_features.map((f) => f.importance || 0),
@@ -404,12 +463,12 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
                         const pct = Math.min(100, (item.importance / maxImp) * 100);
                         return (
                           <div key={item.feature}>
-                            <div className="bar-row-header">
+                            <div className="prob-header">
                               <span>{item.feature.replace(/_/g, " ")}</span>
                               <span>{item.importance.toFixed(3)}</span>
                             </div>
-                            <div className="bar-track">
-                              <div className="bar-fill" style={{ inlineSize: `${pct}%` }} />
+                            <div className="prob-track">
+                              <div className="prob-fill" style={{ width: `${pct}%` }} />
                             </div>
                           </div>
                         );
@@ -421,6 +480,30 @@ export default function PredictionPanel({ datasets, modelsInfo }) {
             </>
           )}
         </div>
+
+        {history.length > 0 && (
+          <div className="history-list" aria-label="Recent session predictions">
+            <h3 className="section-subheading" style={{ marginBlockEnd: "0.25rem" }}>
+              Recent Session Assessments
+            </h3>
+            {history.map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                className="history-item"
+                onClick={() => setResult(entry.payload)}
+              >
+                <span>
+                  <strong>{entry.payload.prediction}</strong> ·{" "}
+                  {DATASET_LABELS[entry.payload.dataset_name] || entry.payload.dataset_name}
+                </span>
+                <span className="field-unit">
+                  {((entry.payload.confidence || 0) * 100).toFixed(0)}% · {entry.time}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </aside>
     </div>
   );
