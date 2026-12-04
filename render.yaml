@@ -1,6 +1,6 @@
 services:
   # ========================================================
-  # 1. Backend Web Service (FastAPI)
+  # Backend Web Service (FastAPI)
   # ========================================================
   - type: web
     name: clinicalmind-backend
@@ -14,13 +14,13 @@ services:
         value: 3.11.9
 
   # ========================================================
-  # 2. Frontend Static Site (React + Vite dApp)
+  # Frontend Static Site (React + Vite)
   # ========================================================
   - type: web
-    name: chaincare-frontend
+    name: clinicalmind-frontend
     runtime: static
     plan: free
-    rootDir: chaincare-dapp
+    rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
     routes:

@@ -383,6 +383,7 @@ class ClinicalTrainer:
             Dict[str, float]: Epoch loss, AUC, and F1 metrics.
         """
         import torch
+        import torch.nn as nn
         self.model.train()
         epoch_loss = 0.0
         all_probs = []
@@ -477,6 +478,7 @@ class ClinicalTrainer:
             Dict[str, float]: Dictionary with validation loss, AUC, F1, MCC, precision, and recall.
         """
         import torch
+        import torch.nn as nn
         self.model.eval()
         epoch_loss = 0.0
         all_probs = []
