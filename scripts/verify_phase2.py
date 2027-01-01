@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 from pathlib import Path
@@ -9,12 +10,25 @@ def verify():
     datasets = ['pima_indians_diabetes', 'uci_heart_disease', 'framingham_heart_study', 'kaggle_symptom_disease']
     missing = []
     
-    # 1. Check results CSVs
+    # 1. Check results CSVs and summary JSON
     results_dir = Path("data/processed/results")
     for ds in datasets:
         csv_path = results_dir / f"{ds}_phase2_final.csv"
         if not csv_path.exists():
             missing.append(f"Missing results CSV: {csv_path}")
+
+    summary_path = results_dir / "phase2_summary.json"
+    if not summary_path.exists():
+        missing.append(f"Missing summary JSON: {summary_path}")
+    else:
+        try:
+            with open(summary_path, "r", encoding="utf-8") as f:
+                summary_data = json.load(f)
+            for ds in datasets:
+                if ds not in summary_data:
+                    missing.append(f"Dataset '{ds}' missing from {summary_path}")
+        except Exception as e:
+            missing.append(f"Invalid summary JSON {summary_path}: {e}")
             
     # 2. Check best models
     models_dir = Path("data/processed/models")

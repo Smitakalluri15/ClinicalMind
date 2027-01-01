@@ -74,7 +74,10 @@ Test-split metrics recorded in `data/processed/results/*_phase2_final.csv`:
 | XGBoost | 0.8391 | 0.9448 | 0.6157 | 1.0000 |
 | LightGBM | 0.8237 | 0.9448 | 0.6182 | 1.0000 |
 
-`★` = highest test-split score per cohort. *Note: the Kaggle Symptom-Disease raw dataset contains repeated symptom combinations across splits, yielding `1.0000` on standard splits prior to deduplicated/group splitting.*
+`★` = highest test-split score per cohort (`phase2_summary.json` is synchronized automatically by `scripts/run_phase2.py`).
+
+### Kaggle Symptom-Disease Duplicate Audit
+The raw Kaggle dataset (`4,920` rows across `41` diseases) contains `4,616` duplicate rows (`304` unique symptom profiles, `5–10` per disease). Running 5-fold stratified CV on the `304` deduplicated profiles removes cross-split memorization and separates generalizing models (`logistic_regression`, `random_forest`, `svm`, `knn`, `naive_bayes`: `1.0000` F1-macro; `xgboost`: `0.9668`) from boosting/tree models sensitive to small per-class counts (`gradient_boosting`: `0.7529`, `lightgbm`: `0.6604`, `decision_tree`: `0.4629`).
 
 ## Implemented Modules — Phases 3–5 (Deep Learning, Ensembles & Uncertainty)
 

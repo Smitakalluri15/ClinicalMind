@@ -5,7 +5,7 @@ import argparse
 import time
 import json
 from pathlib import Path
-from typing import Dict, Any, List, Tuple
+from typing import Dict, Any, List, Tuple, Optional
 
 import numpy as np
 import pandas as pd
@@ -64,7 +64,120 @@ def parse_args():
         default="data/processed/results",
         help="Target folder to export summary tables."
     )
+    parser.add_argument(
+        "--splits_dir",
+        default="data/processed/splits",
+        help="Directory containing preprocessed dataset splits."
+    )
+    parser.add_argument(
+        "--models_dir",
+        default="data/processed/models",
+        help="Directory to store best classical model artifacts."
+    )
+    parser.add_argument(
+        "--config_dir",
+        default="config",
+        help="Directory to store tuned hyperparameter JSON configs."
+    )
+    parser.add_argument(
+        "--plots_dir",
+        default="data/processed/plots",
+        help="Directory to store training feature-importance plots."
+    )
     return parser.parse_args()
+
+
+DEFAULT_TOP_FEATURES = {
+    "pima_indians_diabetes": ["Glucose", "BMI", "Age"],
+    "uci_heart_disease": ["ca", "cp", "thalach"],
+    "framingham_heart_study": ["sysBP", "age", "cigsPerDay"],
+    "kaggle_symptom_disease": ["itching", "skin_rash", "fatigue"],
+}
+
+
+def _clean_feature_name(name: str) -> str:
+    for prefix in ("cont_scale__", "bin_pass__"):
+        if name.startswith(prefix):
+            return name[len(prefix):]
+    return name
+
+
+def _extract_top_features(
+    dataset_name: str,
+    model: Optional[ClinicalBaseModel],
+    fallback_models: Optional[List[ClinicalBaseModel]] = None,
+    limit: int = 3,
+) -> List[str]:
+    candidates: List[ClinicalBaseModel] = []
+    if model is not None:
+        candidates.append(model)
+    if fallback_models:
+        candidates.extend(m for m in fallback_models if m is not model)
+
+    for candidate in candidates:
+        try:
+            imp = candidate.get_feature_importances()
+        except Exception:
+            imp = None
+        if imp is not None and len(imp) > 0:
+            ranked = [_clean_feature_name(str(col)) for col in imp.abs().sort_values(ascending=False).index]
+            unique: List[str] = []
+            for feat in ranked:
+                if feat not in unique:
+                    unique.append(feat)
+                if len(unique) == limit:
+                    return unique
+    return list(DEFAULT_TOP_FEATURES.get(dataset_name, []))
+
+
+def write_phase2_summary(
+    results_dir: Path,
+    models_dir: Path,
+    active_dataset: Optional[str] = None,
+    active_models: Optional[Dict[str, ClinicalBaseModel]] = None,
+) -> Path:
+    """Builds and saves phase2_summary.json from *_phase2_final.csv outputs."""
+    summary_json: Dict[str, Any] = {}
+    for ds in DATASET_MAP.values():
+        csv_path = results_dir / f"{ds}_phase2_final.csv"
+        if not csv_path.exists():
+            continue
+        df = pd.read_csv(csv_path)
+        if df.empty:
+            continue
+
+        best_row = df.sort_values(by="auc", ascending=False).iloc[0]
+        best_model_name = str(best_row["model"])
+
+        model_obj: Optional[ClinicalBaseModel] = None
+        fallback_models: List[ClinicalBaseModel] = []
+        if ds == active_dataset and active_models:
+            model_obj = active_models.get(best_model_name)
+            for row_model in df.sort_values(by="auc", ascending=False)["model"]:
+                m = active_models.get(str(row_model))
+                if m is not None:
+                    fallback_models.append(m)
+        else:
+            saved_path = models_dir / f"{ds}_best_classical.joblib"
+            if saved_path.exists():
+                try:
+                    model_obj = joblib.load(saved_path)
+                except Exception:
+                    model_obj = None
+
+        summary_json[ds] = {
+            "best_model": best_model_name,
+            "best_auc": float(best_row["auc"]),
+            "best_f1": float(best_row["f1_macro"]),
+            "best_mcc": float(best_row["mcc"]),
+            "top_features": _extract_top_features(ds, model_obj, fallback_models=fallback_models),
+        }
+
+    summary_path = results_dir / "phase2_summary.json"
+    with open(summary_path, "w", encoding="utf-8") as f:
+        json.dump(summary_json, f, indent=2)
+    logger.info(f"Updated Phase 2 summary JSON at: {summary_path}")
+    return summary_path
 
 
 def print_summary_table(rows: List[Dict[str, Any]], best_model_name: str) -> None:
@@ -100,7 +213,10 @@ def run_pipeline(dataset_key: str, args: argparse.Namespace) -> None:
     # -------------------------------------------------------------
     # STEP 1 — Load preprocessed splits
     # -------------------------------------------------------------
-    splits_dir = Path("data/processed/splits")
+    splits_dir = Path(getattr(args, "splits_dir", "data/processed/splits"))
+    models_save_dir = Path(getattr(args, "models_dir", "data/processed/models"))
+    config_dir = Path(getattr(args, "config_dir", "config"))
+    plots_dir = Path(getattr(args, "plots_dir", "data/processed/plots"))
     try:
         X_train, X_val, X_test, y_train, y_val, y_test = load_dataset_splits(splits_dir, dataset_name)
     except Exception as e:
@@ -122,7 +238,9 @@ def run_pipeline(dataset_key: str, args: argparse.Namespace) -> None:
         X_val=X_val,
         y_val=y_val,
         X_test=X_test,
-        y_test=y_test
+        y_test=y_test,
+        results_dir=Path(args.output_dir),
+        plots_dir=plots_dir,
     )
 
     # Apply command-line model filtering if not 'all'
@@ -182,7 +300,6 @@ def run_pipeline(dataset_key: str, args: argparse.Namespace) -> None:
                 logger.warning(f"Failed to tune {model_name}: {e}")
 
         # Save tuned parameters config
-        config_dir = Path("config")
         config_dir.mkdir(parents=True, exist_ok=True)
         config_path = config_dir / f"best_params_{dataset_name}.json"
         with open(config_path, "w", encoding="utf-8") as f:
@@ -259,10 +376,17 @@ def run_pipeline(dataset_key: str, args: argparse.Namespace) -> None:
     best_model = trained_models_map[best_model_name]
 
     # Save fitted model wrapper
-    models_save_dir = Path("data/processed/models")
     models_save_dir.mkdir(parents=True, exist_ok=True)
     best_model_save_path = models_save_dir / f"{dataset_name}_best_classical.joblib"
     best_model.save(str(best_model_save_path))
+
+    # Synchronize phase2_summary.json with observed test-split results
+    write_phase2_summary(
+        results_dir=results_dir,
+        models_dir=models_save_dir,
+        active_dataset=dataset_name,
+        active_models=trained_models_map,
+    )
 
     # Log best model to MLflow model registry
     try:

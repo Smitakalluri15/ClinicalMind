@@ -4,7 +4,7 @@ os.environ["MLFLOW_ALLOW_FILE_STORE"] = "true"
 import time
 import json
 from pathlib import Path
-from typing import Dict, Any, List, Tuple, Optional, TYPE_CHECKING
+from typing import Dict, Any, List, Tuple, Optional, Union, TYPE_CHECKING
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -43,7 +43,9 @@ class ClassicalTrainer:
         y_val: pd.Series,
         X_test: pd.DataFrame,
         y_test: pd.Series,
-        mlflow_experiment_name: str = "ClinicalMind/Classical"
+        mlflow_experiment_name: str = "ClinicalMind/Classical",
+        results_dir: Optional[Union[str, Path]] = None,
+        plots_dir: Optional[Union[str, Path]] = None,
     ) -> None:
         """Initializes the trainer with data splits and configures MLflow.
 
@@ -56,6 +58,8 @@ class ClassicalTrainer:
             X_test: Test features.
             y_test: Test target labels.
             mlflow_experiment_name: Name of the MLflow experiment.
+            results_dir: Directory for saving classical results CSVs.
+            plots_dir: Directory for saving feature importance plots.
         """
         self.dataset_name = dataset_name
         self.X_train = X_train
@@ -64,6 +68,8 @@ class ClassicalTrainer:
         self.y_val = y_val
         self.X_test = X_test
         self.y_test = y_test
+        self.results_dir = Path(results_dir) if results_dir is not None else Path("data/processed/results")
+        self.plots_dir = Path(plots_dir) if plots_dir is not None else Path("data/processed/plots")
 
         # Set up MLflow experiment
         mlflow.set_experiment(mlflow_experiment_name)
@@ -131,7 +137,7 @@ class ClassicalTrainer:
                     # Log feature importances plot if supported
                     fi = model.get_feature_importances()
                     if fi is not None:
-                        plot_dir = Path("data/processed/plots")
+                        plot_dir = self.plots_dir
                         plot_dir.mkdir(parents=True, exist_ok=True)
                         plot_path = plot_dir / f"{self.dataset_name}_{model_name}_feat_imp.png"
 
@@ -254,7 +260,7 @@ class ClassicalTrainer:
         self.results_df = results_df
 
         # Save results locally
-        results_dir = Path("data/processed/results")
+        results_dir = self.results_dir
         results_dir.mkdir(parents=True, exist_ok=True)
         results_path = results_dir / f"{self.dataset_name}_classical_results.csv"
         results_df.to_csv(results_path, index=False)

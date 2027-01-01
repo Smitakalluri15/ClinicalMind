@@ -1,0 +1,13 @@
+{
+  "logistic_regression": {
+    "C": 0.1,
+    "penalty": "l2",
+    "solver": "lbfgs"
+  },
+  "gradient_boosting": {},
+  "svm": {
+    "C": 0.31489116479568624,
+    "gamma": 0.6351221010640696,
+    "kernel": "rbf"
+  }
+}
