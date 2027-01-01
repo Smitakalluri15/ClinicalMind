@@ -1,4 +1,39 @@
-export const API_BASE_URL = import.meta.env.VITE_API_URL || "";
+function isLoopbackHostname(hostname) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+}
+
+function normalizeBaseUrl(rawValue) {
+  const trimmed = (rawValue || "").trim();
+  if (!trimmed) return "";
+
+  const hasScheme = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(trimmed);
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "";
+    }
+    if (!hasScheme && isLoopbackHostname(parsed.hostname)) {
+      parsed.protocol = "http:";
+    }
+    const cleanPath = parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.origin}${cleanPath}`;
+  } catch {
+    return "";
+  }
+}
+
+function isLoopbackHost() {
+  if (typeof window === "undefined") return false;
+  return isLoopbackHostname(window.location.hostname);
+}
+
+export const API_BASE_URL = normalizeBaseUrl(import.meta.env.VITE_API_URL);
+export const API_DOCS_URL = API_BASE_URL ? `${API_BASE_URL}/docs` : "/docs";
+export const MLFLOW_UI_URL =
+  normalizeBaseUrl(import.meta.env.VITE_MLFLOW_URL) ||
+  (import.meta.env.DEV || isLoopbackHost() ? "http://127.0.0.1:5001/" : "");
 
 export const DATASET_LABELS = {
   uci_heart_disease: "UCI Heart Disease",

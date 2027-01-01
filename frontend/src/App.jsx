@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { API_BASE_URL } from "./constants";
+import { API_BASE_URL, API_DOCS_URL, MLFLOW_UI_URL } from "./constants";
 import PredictionPanel from "./components/PredictionPanel";
 import MetricsPanel from "./components/MetricsPanel";
 import DatasetsPanel from "./components/DatasetsPanel";
@@ -102,7 +102,7 @@ export default function App() {
         if (!cancelled) {
           setApiOnline(false);
           setLoadError(
-            err.message || "Cannot reach ClinicalMind FastAPI backend on port 8000."
+            err.message || "Cannot reach ClinicalMind FastAPI backend."
           );
         }
       }
@@ -170,20 +170,22 @@ export default function App() {
 
             <a
               className="ext-link"
-              href="http://localhost:8000/docs"
+              href={API_DOCS_URL}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
             >
               API Docs
             </a>
-            <a
-              className="ext-link"
-              href="http://localhost:5001/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              MLflow UI
-            </a>
+            {MLFLOW_UI_URL && (
+              <a
+                className="ext-link"
+                href={MLFLOW_UI_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                MLflow UI
+              </a>
+            )}
             <button
               type="button"
               className="theme-toggle"
